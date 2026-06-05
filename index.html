@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Canvas Blob Benchmark</title>
+    <style>
+      :root {
+        --bg-a: #f4fbff;
+        --bg-b: #fffaf0;
+        --card: #ffffffcc;
+        --text: #1b2636;
+        --muted: #5f6a7a;
+        --line: #d9e3ef;
+        --accent: #0b6efd;
+        --accent-2: #0a58ca;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: "Segoe UI", "Noto Sans", sans-serif;
+        color: var(--text);
+        background:
+          radial-gradient(circle at 12% 18%, #e5f2ff 0%, transparent 38%),
+          radial-gradient(circle at 86% 4%, #ffeecf 0%, transparent 34%),
+          linear-gradient(135deg, var(--bg-a) 0%, var(--bg-b) 100%);
+        padding: 24px;
+      }
+
+      .app {
+        max-width: 1160px;
+        margin: 0 auto;
+        background: var(--card);
+        border: 1px solid #ffffff;
+        border-radius: 18px;
+        box-shadow:
+          0 18px 40px rgba(35, 64, 102, 0.12),
+          0 2px 8px rgba(35, 64, 102, 0.08);
+        padding: 20px;
+        backdrop-filter: blur(5px);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(1.25rem, 1.5vw + 1rem, 2rem);
+        letter-spacing: 0.01em;
+      }
+
+      .subtitle {
+        margin: 6px 0 14px;
+        color: var(--muted);
+      }
+
+      .controls {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+
+      input {
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        font-size: 14px;
+        padding: 11px 12px;
+        color: var(--text);
+        background: #fff;
+      }
+
+      input:focus {
+        outline: 2px solid #7fb8ff;
+        outline-offset: 1px;
+      }
+
+      button {
+        border: none;
+        border-radius: 10px;
+        background: linear-gradient(180deg, var(--accent) 0%, var(--accent-2) 100%);
+        color: #fff;
+        padding: 11px 14px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        cursor: pointer;
+        transition: transform 120ms ease, filter 120ms ease;
+      }
+
+      button:hover {
+        transform: translateY(-1px);
+        filter: brightness(1.03);
+      }
+
+      button:disabled {
+        opacity: 0.65;
+        cursor: not-allowed;
+        transform: none;
+      }
+
+      .status {
+        margin: 6px 0 14px;
+        min-height: 24px;
+        display: inline-flex;
+        align-items: center;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: #fff;
+        color: var(--muted);
+        padding: 4px 10px;
+        font-size: 13px;
+      }
+
+      .table-wrap {
+        overflow-x: auto;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #fff;
+      }
+
+      table {
+        border-collapse: separate;
+        border-spacing: 0;
+        min-width: 920px;
+        width: 100%;
+      }
+
+      th,
+      td {
+        text-align: left;
+        white-space: nowrap;
+        padding: 9px 10px;
+        border-bottom: 1px solid var(--line);
+        font-size: 14px;
+      }
+
+      th {
+        position: sticky;
+        top: 0;
+        background: #edf4ff;
+        color: #22344f;
+        font-weight: 700;
+      }
+
+      tbody tr:nth-child(even) {
+        background: #f9fbff;
+      }
+
+      tbody tr:last-child td {
+        border-bottom: 0;
+      }
+
+      @media (max-width: 740px) {
+        body {
+          padding: 14px;
+        }
+
+        .app {
+          padding: 14px;
+          border-radius: 14px;
+        }
+
+        .controls {
+          grid-template-columns: 1fr;
+        }
+
+        button {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app">
+      <h1>Canvas Blob Benchmark</h1>
+      <p class="subtitle">Compare 5 runs for each conversion strategy.</p>
+
+      <div class="controls">
+        <input
+          id="imageUrl"
+          type="text"
+          value="https://picsum.photos/4000/3000"
+          aria-label="Image URL"
+        />
+        <button id="runBtn">Run 5x Benchmark</button>
+      </div>
+
+      <div class="status" id="status">Idle</div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Method</th>
+              <th>Run 1 (ms)</th>
+              <th>Run 2 (ms)</th>
+              <th>Run 3 (ms)</th>
+              <th>Run 4 (ms)</th>
+              <th>Run 5 (ms)</th>
+              <th>Average (ms)</th>
+              <th>Output size</th>
+            </tr>
+          </thead>
+          <tbody id="resultsBody"></tbody>
+        </table>
+      </div>
+    </main>
+
+    <script>
+      const RUNS = 5;
+      const MIME = "image/jpeg";
+      const QUALITY = 1;
+
+      const statusEl = document.getElementById("status");
+      const resultsBody = document.getElementById("resultsBody");
+      const runBtn = document.getElementById("runBtn");
+      const imageUrlEl = document.getElementById("imageUrl");
+
+      function fmt(ms) {
+        return ms.toFixed(2);
+      }
+
+      function average(values) {
+        return values.reduce((sum, value) => sum + value, 0) / values.length;
+      }
+
+      function clearResults() {
+        resultsBody.innerHTML = "";
+      }
+
+      function appendRow(name, times, outputSizeLabel) {
+        const tr = document.createElement("tr");
+
+        const avg = average(times);
+        const cells = [
+          name,
+          ...times.map((time) => fmt(time)),
+          fmt(avg),
+          outputSizeLabel,
+        ];
+
+        for (const value of cells) {
+          const td = document.createElement("td");
+          td.textContent = value;
+          tr.appendChild(td);
+        }
+
+        resultsBody.appendChild(tr);
+      }
+
+      function blobToCanvas(blob) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          const objectUrl = URL.createObjectURL(blob);
+
+          img.onload = () => {
+            const canvas = document.createElement("canvas");
+            canvas.width = img.width;
+            canvas.height = img.height;
+
+            const ctx = canvas.getContext("2d");
+            if (!ctx) {
+              URL.revokeObjectURL(objectUrl);
+              reject(new Error("2D context is not available."));
+              return;
+            }
+
+            ctx.drawImage(img, 0, 0);
+            URL.revokeObjectURL(objectUrl);
+            resolve(canvas);
+          };
+
+          img.onerror = () => {
+            URL.revokeObjectURL(objectUrl);
+            reject(new Error("Failed to decode image blob."));
+          };
+
+          img.src = objectUrl;
+        });
+      }
+
+      function canvasToBlobViaToBlob(canvas) {
+        return new Promise((resolve, reject) => {
+          canvas.toBlob(
+            (blob) => {
+              if (blob) {
+                resolve(blob);
+                return;
+              }
+              reject(new Error("canvas.toBlob returned null."));
+            },
+            MIME,
+            QUALITY,
+          );
+        });
+      }
+
+      function getImageDataOnly(canvas) {
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (!ctx) {
+          throw new Error("2D context is not available.");
+        }
+
+        return ctx.getImageData(0, 0, canvas.width, canvas.height);
+      }
+
+      async function getImageDataThenToDataUrlToBlob(canvas) {
+        const imageData = getImageDataOnly(canvas);
+
+        const tempCanvas = document.createElement("canvas");
+        tempCanvas.width = imageData.width;
+        tempCanvas.height = imageData.height;
+
+        const tempCtx = tempCanvas.getContext("2d");
+        if (!tempCtx) {
+          throw new Error("Temporary 2D context is not available.");
+        }
+
+        tempCtx.putImageData(imageData, 0, 0);
+
+        const dataUrl = tempCanvas.toDataURL(MIME, QUALITY);
+        const blob = await fetch(dataUrl).then((res) => res.blob());
+        return blob;
+      }
+
+      async function runTimedRuns(name, operation) {
+        const times = [];
+        let lastOutput = null;
+
+        for (let i = 0; i < RUNS; i++) {
+          statusEl.textContent = `${name}: run ${i + 1}/${RUNS}`;
+          const t0 = performance.now();
+          lastOutput = await operation();
+          const t1 = performance.now();
+          times.push(t1 - t0);
+        }
+
+        return { times, lastOutput };
+      }
+
+      async function loadSourceCanvas(imageUrl) {
+        statusEl.textContent = "Loading source image...";
+
+        const response = await fetch(imageUrl, { mode: "cors" });
+        if (!response.ok) {
+          throw new Error(`Image request failed: ${response.status}`);
+        }
+
+        const sourceBlob = await response.blob();
+        const canvas = await blobToCanvas(sourceBlob);
+        return canvas;
+      }
+
+      async function runBenchmark() {
+        clearResults();
+        runBtn.disabled = true;
+
+        try {
+          const imageUrl = imageUrlEl.value.trim();
+          if (!imageUrl) {
+            throw new Error("Please provide an image URL.");
+          }
+
+          const sourceCanvas = await loadSourceCanvas(imageUrl);
+
+          const toBlobResult = await runTimedRuns("canvas.toBlob", () =>
+            canvasToBlobViaToBlob(sourceCanvas),
+          );
+          appendRow(
+            "canvas.toBlob",
+            toBlobResult.times,
+            `${(toBlobResult.lastOutput.size / 1024).toFixed(1)} KB`,
+          );
+
+          const imageDataResult = await runTimedRuns("getImageData", () =>
+            Promise.resolve(getImageDataOnly(sourceCanvas)),
+          );
+          appendRow(
+            "getImageData",
+            imageDataResult.times,
+            `${(imageDataResult.lastOutput.data.byteLength / 1024 / 1024).toFixed(2)} MB RGBA`,
+          );
+
+          const dataUrlResult = await runTimedRuns(
+            "getImageData + toDataURL -> Blob",
+            () => getImageDataThenToDataUrlToBlob(sourceCanvas),
+          );
+          appendRow(
+            "getImageData + toDataURL -> Blob",
+            dataUrlResult.times,
+            `${(dataUrlResult.lastOutput.size / 1024).toFixed(1)} KB`,
+          );
+
+          statusEl.textContent = "Done.";
+        } catch (error) {
+          statusEl.textContent = `Error: ${error.message}`;
+        } finally {
+          runBtn.disabled = false;
+        }
+      }
+
+      runBtn.addEventListener("click", runBenchmark);
+    </script>
+  </body>
+</html>

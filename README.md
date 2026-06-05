@@ -13,6 +13,8 @@ Then open http://127.0.0.1:8123.
 ## GitHub Pages
 This repository is configured to deploy from the main branch.
 
+Live site: https://rcosta-daon.github.io/to-blob-sample/
+
 In GitHub Settings > Pages, set:
 
 - Source: Deploy from a branch
